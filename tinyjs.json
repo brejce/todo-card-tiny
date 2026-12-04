@@ -1,0 +1,11 @@
+{
+  "name": "todo-card",
+  "title": "Todo Card",
+  "size": "380x600",
+  "id": "com.todo.card.tiny",
+  "version": "0.1.0",
+  "chrome": {
+    "frame": false
+  },
+  "activation": "accessory"
+}

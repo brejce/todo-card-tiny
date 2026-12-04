@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Todo Card</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#1a1d27; --card2:#212636; --border:#2a2f45;
+    --text:#eef1f8; --muted:#8b92a8; --accent:#7c5cff; --accent2:#4ecdc4;
+    --success:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+    --r:16px;
+  }
+  [data-theme="light"]{ --bg:#f3f5fb; --card:#ffffff; --card2:#f1f3f9; --border:#e6e8f0; --text:#12131a; --muted:#6b7280; }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:ui-sans-system,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--text)}
+  /* 卡片贴合窗口：无外层留白，窗口大小==卡片大小 */
+  .card{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column;
+    background:linear-gradient(180deg,var(--card),var(--card2));
+    border:1px solid var(--border);
+    border-radius:var(--r);
+    overflow:hidden;
+    opacity:var(--card-opacity,.96);
+  }
+  /* 标题拖动栏：仅这里可拖动窗口，其余区域正常交互 */
+  .titlebar{height:28px;flex:0 0 28px;display:flex;align-items:center;justify-content:center;padding:0 10px;background:color-mix(in srgb,var(--card2) 85%,transparent);border-bottom:1px solid var(--border);user-select:none}
+  .titlebar-title{font-size:11px;color:var(--muted);letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .head{padding:14px 14px 12px;border-bottom:1px solid var(--border);position:relative;overflow:hidden;flex:0 0 auto}
+  .head::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--accent),transparent 70%);opacity:.07;pointer-events:none}
+  .title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative}
+  .title{font-size:16px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .title .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 18%,transparent);flex:0 0 8px}
+  .head-actions{display:flex;gap:6px}
+  .icon-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:var(--card2);color:var(--muted);cursor:pointer;display:grid;place-items:center;font-size:12px}
+  .icon-btn:hover{color:var(--text);border-color:color-mix(in srgb,var(--accent) 30%,var(--border))}
+  .pill{font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid var(--border);background:var(--card2);color:var(--muted)}
+  .progress-wrap{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  .bar{flex:1;height:7px;border-radius:999px;background:var(--border);overflow:hidden}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:inherit;transition:width .35s}
+  .pct{font-size:11px;font-weight:700;color:var(--muted);min-width:32px;text-align:right}
+  .input-row{padding:12px 14px;display:flex;gap:8px;align-items:flex-end;border-bottom:1px solid var(--border);flex:0 0 auto}
+  /* 输入框自动换行+自动增高：多行内容完整可见，超过 max-height 才滚动 */
+  .input{flex:1;min-height:36px;max-height:30vh;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:8px 10px;outline:none;font-size:13px;line-height:18px;min-width:0;resize:none;overflow-y:auto;font-family:inherit}
+  .input:focus{border-color:color-mix(in srgb,var(--accent) 45%,var(--border));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+  .add{height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap}
+  .add:hover{filter:brightness(1.07)}
+  .custom-select{position:relative;flex:0 0 auto}
+  .prio-btn{height:36px;min-width:62px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);padding:0 10px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  .prio-btn .arrow{font-size:10px;color:var(--muted);margin-left:2px}
+  .prio-menu{position:absolute;top:40px;left:0;min-width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:none;z-index:30}
+  .prio-menu.open{display:block}
+  .prio-menu .opt{padding:8px 12px;font-size:12px;color:var(--muted);cursor:pointer;text-align:center}
+  .prio-menu .opt:hover{background:color-mix(in srgb,var(--accent) 14%,var(--card2));color:var(--text)}
+  .prio-menu .opt.selected{background:var(--accent);color:#fff}
+  .cfg-btn{height:36px;width:100%;border-radius:9px;border:1px solid var(--border);background:var(--card2);color:var(--text);padding:0 10px;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+  .cfg-btn .arrow{font-size:10px;color:var(--muted)}
+  .cfg-menu{position:absolute;top:40px;left:0;right:0;background:var(--card2);border:1px solid var(--border);border-radius:9px;overflow:hidden;display:none;z-index:20}
+  .cfg-menu.open{display:block}
+  .cfg-menu .opt{padding:8px 12px;font-size:12px;color:var(--muted);cursor:pointer}
+  .cfg-menu .opt:hover{background:color-mix(in srgb,var(--accent) 14%,var(--card2));color:var(--text)}
+  .cfg-menu .opt.selected{background:var(--accent);color:#fff}
+  .field input[type="number"]{height:36px;border-radius:9px;border:1px solid var(--border);background:var(--card2);color:var(--text);padding:0 10px;outline:none}
+  .field input[type="number"]::-webkit-inner-spin-button,.field input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .field input[type="number"]{ -moz-appearance:textfield; }
+  .field input[type="range"]{-webkit-appearance:none;width:100%;height:6px;background:var(--border);border-radius:999px;outline:none}
+  .field input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--card);cursor:pointer}
+  .field input[type="range"]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--card);cursor:pointer}
+  /* 列表：flex 占满剩余高度，自由缩放时自动伸缩 */
+  .list{flex:1 1 auto;overflow:auto;padding:8px 8px 10px;min-height:60px}
+  .list::-webkit-scrollbar{width:6px}
+  .list::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--border) 80%,transparent);border-radius:999px}
+  .empty{padding:24px 14px;text-align:center;color:var(--muted);font-size:13px}
+  .item{display:flex;gap:9px;align-items:center;padding:10px 8px;border-radius:10px;border:1px solid transparent;transition:.15s}
+  .item:hover{background:color-mix(in srgb,var(--card2) 92%,transparent);border-color:var(--border)}
+  .todo-wrap{border:1px solid transparent;border-radius:10px;margin-bottom:6px;overflow:hidden}
+  .todo-wrap.open{border-color:var(--border);background:color-mix(in srgb,var(--card2) 45%,transparent)}
+  .logs{padding:8px 12px 10px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--card2) 55%,transparent);display:none}
+  .logs.open{display:block}
+  .log-item{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 65%,transparent);font-size:12px}
+  .log-item:last-child{border-bottom:none}
+  .log-time{color:var(--muted);font-size:11px;white-space:nowrap;min-width:105px;font-family:ui-monospace,monospace}
+  .log-content{flex:1;color:var(--text);line-height:1.4;word-break:break-all}
+  .log-del{width:20px;height:20px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;font-size:10px;flex:0 0 20px;display:grid;place-items:center}
+  .log-del:hover{background:rgba(239,68,68,.12);color:var(--danger)}
+  .log-input{display:flex;gap:6px;margin-top:8px;align-items:flex-end}
+  .log-input input,.log-input textarea{min-height:30px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:0 8px;font-size:12px;outline:none;font-family:inherit}
+  .log-time-input{width:132px;flex:0 0 132px;font-family:ui-monospace,monospace;font-size:11px}
+  .log-input .log-content-input{flex:1;min-width:0;resize:none;overflow-y:auto;max-height:30vh;padding:6px 8px;line-height:16px}
+  .add-log{height:30px;padding:0 10px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-size:11px;cursor:pointer;white-space:nowrap}
+  .log-toggle{width:24px;height:24px;border-radius:6px;border:1px solid var(--border);background:var(--card2);color:var(--muted);cursor:pointer;font-size:11px;display:grid;place-items:center;flex:0 0 24px}
+  .log-toggle.has-logs{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,var(--border))}
+  .check{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--border);display:grid;place-items:center;cursor:pointer;flex:0 0 18px;background:var(--card);font-size:11px}
+  .check.done{background:var(--success);border-color:var(--success);color:#fff}
+  .text{flex:1;font-size:13px;line-height:1.35;min-width:0;word-break:break-word}
+  .text.done{color:var(--muted);text-decoration:line-through}
+  .tag{font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted);background:var(--card2);flex:0 0 auto}
+  .tag.high{color:#fecaca;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.1)}
+  .tag.medium{color:#fde68a;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.12)}
+  .tag.low{color:#a7f3d0;border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.1)}
+  .del{width:24px;height:24px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;font-size:11px;flex:0 0 24px}
+  .del:hover{background:rgba(239,68,68,.12);color:var(--danger);border-color:rgba(239,68,68,.25)}
+  .foot{padding:9px 12px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);background:color-mix(in srgb,var(--card2) 70%,transparent);flex:0 0 auto}
+  .link{font-size:11px;color:var(--muted);cursor:pointer;background:none;border:0}
+  .link:hover{color:var(--text)}
+  .status-dot{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block;margin-right:5px;box-shadow:0 0 0 3px rgba(34,197,94,.15)}
+  .status-dot.off{background:var(--muted);box-shadow:none}
+  .drawer{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.42);backdrop-filter:blur(6px);z-index:50;padding:14px}
+  .drawer.open{display:grid}
+  .panel{width:min(520px,100%);background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .panel-h{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:13px}
+  .panel-b{padding:14px;display:grid;gap:12px;max-height:68vh;overflow:auto}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field label{font-size:11px;color:var(--muted);display:block;margin-bottom:5px}
+  .field input,.field select,.field textarea{width:100%;border-radius:9px;border:1px solid var(--border);background:var(--card2);color:var(--text);padding:8px 9px;outline:none;font-size:12px}
+  .btns{display:flex;gap:8px;justify-content:flex-end}
+  .btn{padding:8px 11px;border-radius:9px;border:1px solid var(--border);background:var(--card2);color:var(--text);cursor:pointer;font-weight:600;font-size:12px}
+  .btn.primary{background:var(--accent);color:#fff;border-color:transparent}
+  .mono{font-family:ui-monospace,"Cascadia Code",monospace;font-size:10px;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:9px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+  /* 缩放手柄：Wayland 下 setPosition 无效(左上角锚定)，只放东/南/东南三个可拖方向 */
+  .r{position:absolute;z-index:40;touch-action:none}
+  .r-e{top:12px;right:0;bottom:12px;width:6px;cursor:e-resize}
+  .r-s{bottom:0;left:12px;right:12px;height:6px;cursor:s-resize}
+  .r-se{bottom:0;right:0;width:16px;height:16px;cursor:se-resize}
+  /* 右下角可视抓手 */
+  .r-se::after{content:"";position:absolute;right:4px;bottom:4px;width:8px;height:8px;
+    background:linear-gradient(135deg,transparent 0 30%,color-mix(in srgb,var(--muted) 35%,transparent) 30% 45%,transparent 45% 60%,color-mix(in srgb,var(--muted) 35%,transparent) 60% 75%,transparent 75%);
+    opacity:.7;pointer-events:none;border-radius:1px}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <!-- 缩放手柄（东/南/东南，Wayland 锚定左上角） -->
+  <div class="r r-e" data-dir="East"></div>
+  <div class="r r-s" data-dir="South"></div>
+  <div class="r r-se" data-dir="SouthEast"></div>
+
+  <div class="titlebar" data-tiny-drag>
+    <span class="titlebar-title" data-tiny-drag>Todo Card</span>
+  </div>
+  <div class="head" data-tiny-drag>
+    <div class="title-row">
+      <div data-tiny-drag style="display:flex;align-items:center;gap:8px">
+        <span class="dot" id="accentDot"></span><span id="title">今日待办</span><span class="pill" id="countPill">0 项</span>
+      </div>
+      <div class="head-actions">
+        <button class="icon-btn" id="btnHistory" title="历史记录">◷</button>
+        <button class="icon-btn" id="btnConfig" title="配置">⚙</button>
+        <button class="icon-btn" id="btnSkill" title="技能">≡</button>
+      </div>
+    </div>
+  </div>
+  <div class="progress-wrap" id="progressWrap">
+    <div class="bar"><i id="bar"></i></div>
+    <div class="pct" id="pct">0%</div>
+    <span class="pill"><span class="status-dot" id="conn"></span><span id="connText">后端</span></span>
+  </div>
+  <div class="input-row" id="inputRow">
+    <div class="custom-select" id="prioSelect">
+      <button class="prio-btn" id="prioBtn" type="button">中 <span class="arrow">▾</span></button>
+      <div class="prio-menu" id="prioMenu">
+        <div data-value="medium" class="opt selected">中</div>
+        <div data-value="high" class="opt">高</div>
+        <div data-value="low" class="opt">低</div>
+      </div>
+    </div>
+    <textarea class="input" id="input" rows="1" placeholder="输入待办，回车添加…"></textarea>
+    <button class="add" id="addBtn">添加</button>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="foot">
+    <div style="display:flex;gap:8px;align-items:center"><button class="link" id="clearDone">清除已完成</button><span style="color:var(--border)">|</span><button class="link" id="refreshBtn">刷新</button></div>
+    <div style="font-size:10px;color:var(--muted)" id="footInfo">—</div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="panel">
+    <div class="panel-h"><b>卡片配置 · 后端可控</b><button class="icon-btn" id="closeDrawer">✕</button></div>
+    <div class="panel-b">
+      <div class="field"><label>标题</label><input id="cfgTitle" /></div>
+      <div class="grid2">
+        <div class="field"><label>主题</label><div class="custom-select" id="cfgThemeSelect"><button class="cfg-btn" id="cfgThemeBtn" type="button">深色 <span class="arrow">▾</span></button><div class="cfg-menu" id="cfgThemeMenu"><div data-value="dark" class="opt selected">深色</div><div data-value="light" class="opt">浅色</div><div data-value="auto" class="opt">跟随系统</div></div></div></div>
+        <div class="field"><label>强调色 <span id="accentPreview" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);border:1px solid var(--border);vertical-align:middle;margin-left:6px"></span> <span id="accentVal" style="font-size:10px;color:var(--muted);font-family:monospace;margin-left:4px"></span></label><div style="display:flex;gap:8px;align-items:center"><input id="cfgAccent" type="color" value="#7c5cff" style="width:48px;height:36px;padding:2px;border-radius:9px" /><span style="font-size:11px;color:var(--muted)">取色器无效时点下方色板</span></div><div id="accentSwatches" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>初始宽度(重启生效)</label><input id="cfgWidth" type="number" min="300" max="600" /></div>
+        <div class="field"><label>透明度</label><input id="cfgOpacity" type="range" min="0.7" max="1" step="0.02" /><span id="opVal" style="font-size:10px;color:var(--muted)"></span></div>
+      </div>
+      <div class="field"><label>置顶显示</label><div class="custom-select" id="cfgOnTopSelect"><button class="cfg-btn" id="cfgOnTopBtn" type="button">否 <span class="arrow">▾</span></button><div class="cfg-menu" id="cfgOnTopMenu"><div data-value="false" class="opt selected">否</div><div data-value="true" class="opt">是（窗口置顶）</div></div></div></div>
+      <div class="field"><label>显示模式</label><div class="custom-select" id="cfgModeSelect"><button class="cfg-btn" id="cfgModeBtn" type="button">独立窗口 <span class="arrow">▾</span></button><div class="cfg-menu" id="cfgModeMenu"><div data-value="window" class="opt selected">独立窗口（本卡片）</div><div data-value="widget" class="opt">小部件（niri/DMS 桌面部件）</div></div></div></div>
+      <div id="cfgModeHint" style="font-size:11px;color:var(--muted);margin:-4px 0 2px">启动时显示本卡片窗口。</div>
+      <div class="grid2">
+        <div class="field"><label>控制端口</label><input id="cfgPort" type="number" min="1024" max="65535" /></div>
+        <div class="field"><label>刷新间隔(秒)</label><input id="cfgRefresh" type="number" min="1" max="30" /></div>
+      </div>
+      <div class="mono" id="cfgPreview">—</div>
+      <div class="btns"><button class="btn" id="cfgCancel">取消</button><button class="btn primary" id="cfgSave">保存到后端</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="skillDrawer">
+  <div class="panel">
+    <div class="panel-h"><b>技能文件 · 复制给其他 Agent</b><button class="icon-btn" id="closeSkill">✕</button></div>
+    <div class="panel-b">
+      <div class="mono" id="skillContent" style="max-height:52vh;overflow:auto;white-space:pre-wrap">加载中...</div>
+      <div class="btns"><button class="btn primary" id="copySkill">复制</button><button class="btn" id="closeSkill2">关闭</button></div>
+      <div style="font-size:11px;color:var(--muted)">文件：<code>~/Project/todo-card-tiny/SKILL.md</code> 已同步到 <code>~/.hermes/skills/todo-card/SKILL.md</code><br>其他 Agent 复制该文件到其 <code>skills/todo-card/SKILL.md</code> 即可通过 HTTP 控制卡片</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+// tinyjs 版：无 Tauri，窗口操作走 tiny.win（普通浏览器里为 null，退化为纯前端演示）
+const tWin = (typeof tiny !== 'undefined' && tiny.win) ? tiny.win : null;
+
+// —— 自由缩放：Wayland 下 startResizeDragging 无合法 serial 会被合成器拒绝，
+//    改为拖动期间 JS 直接 setSize（窗口左上角锚定，东/南/东南三个方向拉伸） ——
+const MINW = 300, MINH = 380;
+document.querySelectorAll('.r[data-dir]').forEach(el=>{
+  el.addEventListener('pointerdown', async e=>{
+    if(e.button!==0 || !tWin) return;
+    e.preventDefault();
+    try{ el.setPointerCapture(e.pointerId); }catch{}
+    const d = el.dataset.dir.toLowerCase();
+    const resizeW = d.includes('east'), resizeH = d.includes('south');
+    const sx = e.screenX, sy = e.screenY;
+    let sw, sh;
+    try{ const s = await tWin.getState(); sw = s.width; sh = s.height; }catch{ return; }
+    let nextW = sw, nextH = sh, raf = null;
+    document.body.style.userSelect = 'none';
+    const apply = ()=>{ raf = null; tWin.setSize(nextW, nextH); };
+    const mv = ev=>{
+      if(resizeW) nextW = Math.max(MINW, sw + (ev.screenX - sx));
+      if(resizeH) nextH = Math.max(MINH, sh + (ev.screenY - sy));
+      if(!raf) raf = requestAnimationFrame(apply);
+    };
+    const up = ()=>{
+      document.removeEventListener('pointermove', mv);
+      document.removeEventListener('pointerup', up);
+      document.body.style.userSelect = '';
+      if(raf){ cancelAnimationFrame(raf); raf = null; }
+    };
+    document.addEventListener('pointermove', mv);
+    document.addEventListener('pointerup', up);
+  });
+});
+
+// —— 关窗=缩到托盘；托盘本身由后端注册（src/main.js）——
+// accessory 模式下窗口启动时不显示、页面 JS 不执行，托盘只能由后端声明
+if (tWin) tWin.setHideOnClose(true);   // 点 ✕ 只藏不退，托盘在就有效
+
+let isPinned = false;
+let widthApplied = false;
+let API = `http://127.0.0.1:${8765}`;
+let config = null, todos = [], pollTimer=null;
+let renderSig = '';
+let view = 'today';
+let drawerEditing = false;
+let prioValue = 'medium';
+let cfgThemeValue = 'dark';
+let cfgOnTopValue = 'false';
+let cfgModeValue = 'window';
+const $ = s=>document.querySelector(s);
+// 输入框随内容增高（上限由 CSS max-height 控制，超出才滚动）
+const grow = el => { if(!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+const listEl=$('#list'), barEl=$('#bar'), pctEl=$('#pct'), countPill=$('#countPill');
+
+async function fetchJSON(url, opts){
+  const r = await fetch(url, opts);
+  if(!r.ok) throw new Error(r.status+' '+r.statusText);
+  return r.json();
+}
+async function loadAll(){
+  const openIds = [...document.querySelectorAll('.logs.open')].map(e=>e.id.replace('logs-',''));
+  const savedInputs = {};
+  openIds.forEach(id=>{
+    const te = document.getElementById('logTime-'+id);
+    const ce = document.getElementById('logContent-'+id);
+    if(te || ce) savedInputs[id] = {time: te?.value||'', content: ce?.value||'', focused: document.activeElement?.id};
+  });
+  try{
+    const [c, t] = await Promise.all([ fetchJSON(API+'/api/config'), fetchJSON(API+'/api/todos') ]);
+    config = c; todos = t.todos || t;
+    applyConfig(); render();
+    openIds.forEach(id=>{
+      const el = document.getElementById('logs-'+id);
+      const wrap = document.querySelector(`[data-wrap="${id}"]`);
+      if(el) el.classList.add('open');
+      if(wrap) wrap.classList.add('open');
+      if(savedInputs[id]){
+        const te = document.getElementById('logTime-'+id);
+        const ce = document.getElementById('logContent-'+id);
+        if(te) te.value = savedInputs[id].time;
+        if(ce) { ce.value = savedInputs[id].content; grow(ce); }
+        if(savedInputs[id].focused === 'logTime-'+id) te?.focus();
+        if(savedInputs[id].focused === 'logContent-'+id) ce?.focus();
+      }
+    });
+    $('#conn').className='status-dot'; $('#connText').textContent='已连接';
+    if(tWin && typeof config.alwaysOnTop==='boolean' && config.alwaysOnTop!==isPinned){
+      isPinned = config.alwaysOnTop;
+      await tWin.setAlwaysOnTop(isPinned);
+    }
+  }catch(e){
+    $('#conn').className='status-dot off'; $('#connText').textContent='离线演示';
+    if(!config) config = {title:'今日待办', subtitle:'', theme:'dark', accent:'#7c5cff', opacity:.96, width:400, alwaysOnTop:false, serverPort:8765, refreshSec:3};
+    if(!todos.length) todos = [{id:'a1', text:'后端未连接', done:false, priority:'high'}];
+    applyConfig(); render();
+  }
+}
+let applySig = '', pollSec = 0;
+function applyConfig(){
+  if(!config) return;
+  // 配置没变就只更新 API 地址：原先每 3 秒都重写主题/表单/预览 JSON，纯属白烧
+  const sig = JSON.stringify(config) + '|' + view;
+  if(!drawerEditing && sig !== applySig){
+    applySig = sig;
+    $('#title').textContent = view==='history' ? '历史记录' : (config.title || '今日待办');
+    // 可预览配置(主题/强调色/透明度)应用到卡片：抽屉编辑中不覆盖(用户实时预览优先)，关闭/保存后重新同步
+    applyThemePreview(config.theme||'dark');
+    document.documentElement.style.setProperty('--accent', config.accent || '#7c5cff');
+    document.getElementById('accentDot').style.background = config.accent || '#7c5cff';
+    updateAccentPreview(config.accent || '#7c5cff');
+    document.getElementById('card').style.setProperty('--card-opacity', config.opacity ?? .96);
+    // 表单填充只在抽屉关闭时做(轮询)；抽屉开着时由 btnConfig 打开瞬间填一次，避免覆盖编辑
+    fillConfigForm();
+    // 窗口模式：首次拿到配置后按 config.width 调整窗口宽度（旧 Tauri「初始宽度重启生效」的行为）
+    if(tWin && !widthApplied && config.width){ widthApplied = true; tWin.getState().then(s=> tWin.setSize(Number(config.width)||380, s.height)).catch(()=>{}); }
+  }
+  if(config.serverPort) API = `http://127.0.0.1:${config.serverPort}`;
+  // 轮询间隔没变就不重建定时器（原先每轮 clearInterval+setInterval）
+  const sec = Math.max(1, Math.min(30, Number(config.refreshSec || config.agent?.autoRefreshSec || 3)));
+  if(sec !== pollSec){
+    pollSec = sec;
+    if(pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(pollTick, sec*1000);
+  }
+}
+// 窗口隐藏（accessory 缩在托盘）时不必轮询；重新显示窗口时立刻补一次
+function pollTick(){ if(document.hidden) return; loadAll(); }
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) loadAll(); });
+function fillConfigForm(){
+  if(!config) return;
+  $('#cfgTitle').value = config.title||'';
+  cfgThemeValue = config.theme||'dark';
+  const themeMap = {dark:'深色', light:'浅色', auto:'跟随系统'};
+  const tBtn = $('#cfgThemeBtn'), tMenu = $('#cfgThemeMenu');
+  if(tBtn){ tBtn.innerHTML = (themeMap[cfgThemeValue]||cfgThemeValue) + ' <span class="arrow">▾</span>'; tMenu?.querySelectorAll('.opt').forEach(o=> o.classList.toggle('selected', o.dataset.value===cfgThemeValue)); }
+  $('#cfgAccent').value=config.accent||'#7c5cff'; $('#cfgWidth').value=config.width||400; $('#cfgOpacity').value=config.opacity||.96; renderAccentSwatches(config.accent||'#7c5cff'); $('#opVal').textContent = config.opacity ?? .96;
+  cfgOnTopValue = String(!!config.alwaysOnTop);
+  const onTopMap = {'false':'否','true':'是（窗口置顶）'};
+  const oBtn = $('#cfgOnTopBtn'), oMenu = $('#cfgOnTopMenu');
+  if(oBtn){ oBtn.innerHTML = (onTopMap[cfgOnTopValue]||cfgOnTopValue) + ' <span class="arrow">▾</span>'; oMenu?.querySelectorAll('.opt').forEach(o=> o.classList.toggle('selected', o.dataset.value===cfgOnTopValue)); }
+  const portEl = $('#cfgPort'); if(portEl) portEl.value = config.serverPort || 8765;
+  $('#cfgRefresh').value = config.refreshSec || config.agent?.autoRefreshSec || 3;
+  setModeUI(config.mode || 'window', {hint:true});
+  $('#cfgPreview').textContent = JSON.stringify(config, null, 2);
+}
+function applyThemePreview(t){
+  if(t==='auto'){ const dark = matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.setAttribute('data-theme', dark?'dark':'light'); }
+  else document.documentElement.setAttribute('data-theme', t==='light'?'light':'dark');
+}
+function render(){
+  const total = todos.length, doneCnt = todos.filter(t=>t.done).length, pct = total? Math.round(doneCnt/total*100):0;
+  $('#footInfo').textContent = `${doneCnt}/${total} 已完成`;
+  barEl.style.width = pct+'%'; pctEl.textContent = pct+'%';
+  const visible = view==='history' ? todos.filter(t=>t.done) : todos.filter(t=>!t.done);
+  const remaining = todos.filter(t=>!t.done).length;
+  countPill.textContent = view==='history' ? `${visible.length} 项` : `${remaining}/${total}`;
+  const sig = view + '|' + JSON.stringify(visible.map(t=>({i:t.id, x:t.text, d:!!t.done, p:t.priority||'', l:t.logs})));
+  if(sig === renderSig) return;
+  renderSig = sig;
+  if(!visible.length){ listEl.innerHTML = `<div class="empty">${view==='history'?'暂无历史记录':'还没有待办'}</div>`; return; }
+  const nowStr = fmtLocal(new Date());
+  listEl.innerHTML = visible.map(t=>`
+    <div class="todo-wrap" data-wrap="${t.id}">
+      <div class="item">
+        <div class="check ${t.done?'done':''}" data-toggle="${t.id}">${t.done ? (view==='history' ? '↩' : '✓') : ''}</div>
+        <div class="text ${t.done?'done':''}">${esc(t.text)}</div>
+        <span class="tag ${t.priority||'medium'}">${labelPrio(t.priority)}</span>
+        <button class="log-toggle ${t.logs&&t.logs.length?'has-logs':''}" data-logtoggle="${t.id}" title="进度流水 ${t.logs?t.logs.length:0}">${t.logs&&t.logs.length? t.logs.length : '≡'}</button>
+        <button class="del" data-del="${t.id}">✕</button>
+      </div>
+      <div class="logs" id="logs-${t.id}">
+        <div class="logs-list">
+          ${(t.logs||[]).map(l=>`
+            <div class="log-item">
+              <span class="log-time">${esc(l.time)}</span>
+              <span class="log-content">${esc(l.content)}</span>
+              <button class="log-del" data-dellog="${l.id}" data-parent="${t.id}" title="删除">✕</button>
+            </div>
+          `).join('') || '<div style="font-size:11px; color:var(--muted); padding:4px 0">暂无进度</div>'}
+        </div>
+        <div class="log-input">
+          <input class="log-time-input" id="logTime-${t.id}" value="${nowStr}" placeholder="YYYY-MM-DD HH:mm">
+          <textarea class="log-content-input" id="logContent-${t.id}" rows="1" placeholder="进度内容"></textarea>
+          <button class="add-log" data-addlog="${t.id}">添加</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+// 事件委托：列表整体重绘时不再逐项 addEventListener（每次轮询重挂几十个监听器）
+listEl.addEventListener('click', e=>{
+  const el = e.target.closest('[data-toggle],[data-del],[data-logtoggle],[data-addlog],[data-dellog]');
+  if(!el || !listEl.contains(el)) return;
+  const d = el.dataset;
+  if(d.toggle) toggle(d.toggle);
+  else if(d.del) del(d.del);
+  else if(d.logtoggle) toggleLogs(d.logtoggle);
+  else if(d.addlog) addLog(d.addlog);
+  else if(d.dellog) deleteLog(d.parent, d.dellog);
+});
+listEl.addEventListener('input', e=>{
+  if(e.target.classList?.contains('log-content-input')) grow(e.target);
+});
+// Enter 提交（阻止默认换行）；换行靠 textarea 自动折行，不写进内容
+listEl.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && e.target.classList?.contains('log-content-input')){
+    e.preventDefault();
+    addLog(e.target.id.replace('logContent-',''));
+  }
+});
+async function toggleLogs(id){
+  const el = document.getElementById('logs-'+id);
+  const wrap = document.querySelector(`[data-wrap="${id}"]`);
+  if(!el) return;
+  const open = el.classList.toggle('open');
+  wrap?.classList.toggle('open', open);
+}
+async function addLog(todoId){
+  const timeEl = document.getElementById('logTime-'+todoId);
+  const contentEl = document.getElementById('logContent-'+todoId);
+  const content = contentEl?.value.trim(); if(!content) return;
+  const time = timeEl?.value.trim() || fmtLocal(new Date());
+  try{
+    await fetchJSON(API+'/api/todos/'+todoId+'/logs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({content, time})});
+    contentEl.value=''; grow(contentEl); await loadAll();
+    setTimeout(()=>{ const e=document.getElementById('logs-'+todoId); if(e) e.classList.add('open'); document.querySelector(`[data-wrap="${todoId}"]`)?.classList.add('open'); }, 100);
+  }catch(e){ alert('添加失败: '+e.message)}
+}
+async function deleteLog(todoId, logId){
+  if(!confirm('删除该条进度？')) return;
+  try{ await fetchJSON(API+'/api/todos/'+todoId+'/logs/'+logId, {method:'DELETE'}); await loadAll(); }catch(e){ alert('删除失败: '+e.message)}
+}
+function fmtLocal(d){ const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function esc(s){ return (s||'').replace(/[&<>\"]/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c])) }
+function labelPrio(p){ return p==='high'?'高':p==='low'?'低':'中' }
+async function add(){
+  const text = $('#input').value.trim(); if(!text) return;
+  const priority = prioValue;
+  const clear = ()=>{ const el = $('#input'); el.value=''; grow(el); };
+  try{ await fetchJSON(API+'/api/todos', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, priority})}); clear(); await loadAll(); }
+  catch{ todos.unshift({id:Math.random().toString(36).slice(2,7), text, priority, done:false}); render(); clear(); }
+}
+async function toggle(id){
+  try{ await fetchJSON(API+'/api/todos/'+id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({done: !todos.find(t=>t.id===id)?.done})}); await loadAll(); }
+  catch{ const t=todos.find(x=>x.id===id); if(t) t.done=!t.done; render(); }
+}
+async function del(id){
+  try{ await fetchJSON(API+'/api/todos/'+id, {method:'DELETE'}); await loadAll(); }
+  catch{ todos=todos.filter(t=>t.id!==id); render(); }
+}
+$('#addBtn').addEventListener('click', add);
+const prioBtnEl = $('#prioBtn'), prioMenuEl = $('#prioMenu');
+prioBtnEl?.addEventListener('click', ()=> prioMenuEl.classList.toggle('open'));
+prioMenuEl?.querySelectorAll('.opt').forEach(o=> o.addEventListener('click', ()=>{
+  prioValue = o.dataset.value;
+  prioBtnEl.innerHTML = o.textContent + ' <span class="arrow">▾</span>';
+  prioMenuEl.querySelectorAll('.opt').forEach(x=> x.classList.remove('selected'));
+  o.classList.add('selected');
+  prioMenuEl.classList.remove('open');
+}));
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#prioSelect')) prioMenuEl?.classList.remove('open');
+});
+const cfgThemeBtnEl = $('#cfgThemeBtn'), cfgThemeMenuEl = $('#cfgThemeMenu');
+cfgThemeBtnEl?.addEventListener('click', ()=> cfgThemeMenuEl.classList.toggle('open'));
+cfgThemeMenuEl?.querySelectorAll('.opt').forEach(o=> o.addEventListener('click', ()=>{
+  cfgThemeValue = o.dataset.value;
+  applyThemePreview(cfgThemeValue);
+  const m = {dark:'深色', light:'浅色', auto:'跟随系统'};
+  cfgThemeBtnEl.innerHTML = (m[cfgThemeValue]||cfgThemeValue) + ' <span class="arrow">▾</span>';
+  cfgThemeMenuEl.querySelectorAll('.opt').forEach(x=> x.classList.remove('selected'));
+  o.classList.add('selected');
+  cfgThemeMenuEl.classList.remove('open');
+}));
+const cfgOnTopBtnEl = $('#cfgOnTopBtn'), cfgOnTopMenuEl = $('#cfgOnTopMenu');
+cfgOnTopBtnEl?.addEventListener('click', ()=> cfgOnTopMenuEl.classList.toggle('open'));
+cfgOnTopMenuEl?.querySelectorAll('.opt').forEach(o=> o.addEventListener('click', ()=>{
+  cfgOnTopValue = o.dataset.value;
+  const m2 = {'false':'否','true':'是（窗口置顶）'};
+  cfgOnTopBtnEl.innerHTML = (m2[cfgOnTopValue]||cfgOnTopValue) + ' <span class="arrow">▾</span>';
+  cfgOnTopMenuEl.querySelectorAll('.opt').forEach(x=> x.classList.remove('selected'));
+  o.classList.add('selected');
+  cfgOnTopMenuEl.classList.remove('open');
+}));
+const cfgModeBtnEl = $('#cfgModeBtn'), cfgModeMenuEl = $('#cfgModeMenu');
+const MODE_LABEL = {window:'独立窗口', widget:'小部件'};
+const MODE_HINT = {
+  window:'启动时显示本卡片窗口（DMS 桌面部件仍可同时使用）。',
+  widget:'保存后不显示本卡片窗口：无窗口 tjs 后端常驻，界面由 niri/DMS 桌面部件显示；独立窗口随时可用 tinyjs 启动本应用。'
+};
+function setModeHint(v){
+  const el = $('#cfgModeHint'); if(el) el.textContent = MODE_HINT[v]||MODE_HINT.window;
+}
+function setModeUI(v, {hint=true}={}){
+  cfgModeValue = v==='widget' ? 'widget' : 'window';
+  if(cfgModeBtnEl) cfgModeBtnEl.innerHTML = (MODE_LABEL[cfgModeValue]||cfgModeValue) + ' <span class="arrow">▾</span>';
+  cfgModeMenuEl?.querySelectorAll('.opt').forEach(o=> o.classList.toggle('selected', o.dataset.value===cfgModeValue));
+  if(hint) setModeHint(cfgModeValue);
+}
+cfgModeBtnEl?.addEventListener('click', ()=> cfgModeMenuEl.classList.toggle('open'));
+cfgModeMenuEl?.querySelectorAll('.opt').forEach(o=> o.addEventListener('click', ()=>{
+  setModeUI(o.dataset.value);
+  cfgModeMenuEl.classList.remove('open');
+}));
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#cfgThemeSelect')) cfgThemeMenuEl?.classList.remove('open');
+  if(!e.target.closest('#cfgOnTopSelect')) cfgOnTopMenuEl?.classList.remove('open');
+  if(!e.target.closest('#cfgModeSelect')) cfgModeMenuEl?.classList.remove('open');
+});
+$('#input').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } });
+$('#input').addEventListener('input', e=> grow(e.target));
+$('#clearDone').addEventListener('click', async()=>{
+  try{ await fetchJSON(API+'/api/todos?done_only=true', {method:'DELETE'}); await loadAll(); }catch{ todos=todos.filter(t=>!t.done); render(); }
+});
+function switchView(v){
+  view = v;
+  $('#title').textContent = v==='history' ? '历史记录' : (config.title || '今日待办');
+  const pw = $('#progressWrap'); if(pw) pw.style.display = v==='history' ? 'none' : '';
+  const ir = $('#inputRow'); if(ir) ir.style.display = v==='history' ? 'none' : '';
+  const btn = $('#btnHistory');
+  const hc = todos.filter(t=>t.done).length;
+  if(btn){
+    if(v==='history'){ btn.textContent = '←'; btn.title = '返回待办'; btn.style.color = 'var(--accent)'; }
+    else { btn.textContent = '◷'; btn.title = `历史记录（${hc}）`; btn.style.color = ''; }
+  }
+  render();
+}
+$('#btnHistory').addEventListener('click', ()=> switchView(view==='history'?'today':'history'));
+$('#refreshBtn').addEventListener('click', loadAll);
+function closeConfigDrawer(){
+  drawerEditing = false;
+  $('#drawer').classList.remove('open');
+  if(config){
+    applyThemePreview(config.theme||'dark');
+    updateAccentPreview(config.accent || '#7c5cff');
+    renderAccentSwatches(config.accent||'#7c5cff');
+    document.getElementById('card').style.setProperty('--card-opacity', config.opacity ?? .96);
+  }
+}
+$('#btnConfig').addEventListener('click', ()=>{ drawerEditing = true; fillConfigForm(); $('#drawer').classList.add('open'); });
+$('#closeDrawer').addEventListener('click', closeConfigDrawer);
+$('#cfgCancel').addEventListener('click', closeConfigDrawer);
+$('#drawer').addEventListener('click', e=>{ if(e.target===$('#drawer')) closeConfigDrawer() });
+$('#cfgSave').addEventListener('click', async()=>{
+  const payload = {
+    title: $('#cfgTitle').value, subtitle: config.subtitle || '', theme: cfgThemeValue,
+    accent: $('#cfgAccent').value, width: Number($('#cfgWidth').value), opacity: Number($('#cfgOpacity').value),
+    alwaysOnTop: cfgOnTopValue==='true',
+    mode: cfgModeValue,
+    serverPort: Number($('#cfgPort').value) || 8765,
+    refreshSec: Number($('#cfgRefresh').value) || 3,
+  };
+  try{
+    await fetchJSON(API+'/api/config', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    if(tWin) await tWin.setAlwaysOnTop(payload.alwaysOnTop);
+    isPinned = payload.alwaysOnTop;
+    // 模式切换立即生效：widget=藏窗口只留托盘+后端，window=叫出窗口
+    if(tWin){ if(payload.mode==='widget') tWin.hide(); else tWin.show(); }
+    drawerEditing = false;
+    await loadAll(); $('#drawer').classList.remove('open');
+  }catch(e){ alert('保存失败: '+e.message)}
+});
+$('#cfgOpacity').addEventListener('input', e=>{ $('#opVal').textContent=e.target.value; document.getElementById('card').style.setProperty('--card-opacity', Number(e.target.value)); });
+function updateAccentPreview(val){
+  document.documentElement.style.setProperty('--accent', val);
+  const p = $('#accentPreview'); if(p) p.style.background = val;
+  const v = $('#accentVal'); if(v) v.textContent = val;
+  const dot = $('#accentDot'); if(dot) dot.style.background = val;
+}
+// 预设色板：WebKitGTK 的 type=color 取色器选色后 input.value 不同步(实测)，色板点击直接
+// JS 赋值 cfgAccent.value(可靠)，保存照旧读 cfgAccent.value。
+const PRESET_ACCENTS = ['#7c5cff','#4ecdc4','#2563eb','#0ea5e9','#22c55e','#f59e0b','#ef4444','#ec4899','#8b5cf6','#64748b'];
+function renderAccentSwatches(sel){
+  const box = $('#accentSwatches'); if(!box) return;
+  const cur = (sel||'').toLowerCase();
+  box.innerHTML = PRESET_ACCENTS.map(c=>`<button data-c="${c}" title="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};cursor:pointer;border:2px solid ${cur===c?'#fff':'transparent'};outline:1px solid var(--border)"></button>`).join('');
+  box.querySelectorAll('[data-c]').forEach(b=> b.addEventListener('click', ()=>{
+    const c = b.dataset.c;
+    const inp = $('#cfgAccent'); if(inp) inp.value = c;
+    updateAccentPreview(c);
+    renderAccentSwatches(c);
+  }));
+}
+$('#cfgAccent').addEventListener('input', e=>{ updateAccentPreview(e.target.value); renderAccentSwatches(e.target.value); });
+updateAccentPreview($('#cfgAccent').value || '#7c5cff');
+$('#btnSkill').addEventListener('click', async()=>{
+  $('#skillDrawer').classList.add('open');
+  try{
+    let txt=''; try{ txt=await (await fetch(API+'/skill')).text(); if(txt.startsWith('{')) txt=JSON.parse(txt).error||txt; }catch{}
+    if(!txt||txt.includes('not found')) txt=await (await fetch(API+'/SKILL.md')).text();
+    $('#skillContent').textContent=txt||'未找到 SKILL.md';
+  }catch{ $('#skillContent').textContent='加载失败'; }
+});
+$('#closeSkill').addEventListener('click', ()=> $('#skillDrawer').classList.remove('open'));
+$('#closeSkill2').addEventListener('click', ()=> $('#skillDrawer').classList.remove('open'));
+$('#skillDrawer').addEventListener('click', e=>{ if(e.target===$('#skillDrawer')) e.currentTarget.classList.remove('open') });
+$('#copySkill').addEventListener('click', async()=>{
+  const t=$('#skillContent').textContent;
+  try{ await navigator.clipboard.writeText(t); const b=$('#copySkill'); const o=b.textContent; b.textContent='已复制'; setTimeout(()=> b.textContent=o,1200);}catch{ alert('复制失败，请手动选择'); }
+});
+loadAll();
+</script>
+</body>
+</html>

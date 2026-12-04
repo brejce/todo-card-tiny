@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Todo Card (tinyjs backend)
+Comment=todo-card 无窗口 tjs 后端常驻（widget 模式）
+Exec=/home/brejce/Project/todo-card-tiny/dist/todo-card
+Terminal=false
+X-GNOME-Autostart-enabled=true

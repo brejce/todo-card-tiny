@@ -1,0 +1,12 @@
+[Unit]
+Description=Todo Card tjs backend (widget mode, headless)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/home/brejce/.tinyjs/bin/tjs run /home/brejce/Project/todo-card-tiny/src/main.js
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
